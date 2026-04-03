@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>University Dashboard</title>
+    <style>
+        *{box-sizing:border-box;font-family:Arial;}
+        body{margin:0;padding:20px;background:#f5f5f5;}
+        .top-bar{
+            display:flex;justify-content:space-between;align-items:center;
+            background:#fff;padding:14px 20px;border-radius:8px;
+            box-shadow:0 1px 3px #0000001a;
+        }
+        .user-info{font-size:16px;color:#333;}
+        .btn-fav-page{
+            background:#2563eb;color:white;border:none;padding:10px 16px;
+            border-radius:6px;cursor:pointer;font-weight:bold;
+        }
+        .btn-logout{
+            background:#ef4444;color:white;border:none;padding:8px 14px;
+            border-radius:6px;cursor:pointer;
+        }
+        .section{background:white;padding:20px;border-radius:8px;margin-top:16px;box-shadow:0 1px 3px #00000010;}
+        .school-card{
+            border:1px solid #eaeaea;border-radius:8px;padding:16px;margin-bottom:12px;
+            background:white;
+        }
+        .school-card h4{margin:0 0 6px 0;color:#111;}
+        .school-card p{margin:4px 0;color:#444;font-size:14px;line-height:1.4;}
+        .btn-add-fav{
+            margin-top:8px;background:#16a34a;color:white;
+            border:none;padding:6px 12px;border-radius:4px;cursor:pointer;
+        }
+        .btn-remove-fav{
+            margin-top:8px;background:#ef4444;color:white;
+            border:none;padding:6px 12px;border-radius:4px;cursor:pointer;
+        }
+        .loading{padding:20px;text-align:center;color:#666;}
+        .error{color:red;font-size:13px;margin-top:8px;}
+        .hidden{display:none;}
+    </style>
+</head>
+<body>
+
+<!-- TOP BAR: User + FAVORITES BUTTON + Logout -->
+<div class="top-bar">
+    <div class="user-info">Welcome, <span id="username"></span></div>
+    <div>
+        <button class="btn-fav-page" onclick="showFavoritesOnly()">⭐ My Favorites</button>
+        <button class="btn-logout" onclick="logoutUser()">Logout</button>
+    </div>
+</div>
+
+<!-- SCHOOL LIST -->
+<div id="schoolListSection" class="section">
+    <h3>Random 100 Universities</h3>
+    <div class="loading" id="loading">Loading universities...</div>
+    <div id="schoolList"></div>
+</div>
+
+<!-- FAVORITES SECTION (can toggle) -->
+<div id="favSection" class="section hidden">
+    <h3>My Favorite Universities</h3>
+    <button onclick="showSchoolList()">← Back to List</button>
+    <div class="error" id="favErr"></div>
+    <div id="favList"></div>
+</div>
+
+<script src="db.js"></script>
+<script>
+window.onload = async function(){
+    if(!localStorage.loggedIn || !localStorage.currentUser){
+        location.href = "index.html";
+        return;
+    }
+    document.getElementById("username").textContent = localStorage.currentUser;
+    loadRandom100Schools();
+};
+
+// Show favorites page
+function showFavoritesOnly(){
+    document.getElementById("schoolListSection").classList.add("hidden");
+    document.getElementById("favSection").classList.remove("hidden");
+    loadFavorites();
+}
+
+// Back to school list
+function showSchoolList(){
+    document.getElementById("favSection").classList.add("hidden");
+    document.getElementById("schoolListSection").classList.remove("hidden");
+}
+
+// Load RANDOM 100 universities (FULL INFO)
+async function loadRandom100Schools(){
+    const container = document.getElementById("schoolList");
+    const loading = document.getElementById("loading");
+    try {
+        let allSchools = await fetchRemoteSchools();
+        // Shuffle & pick 100 random
+        allSchools = allSchools.sort(() => Math.random() - 0.5);
+        const list = allSchools.slice(0, 100);
+
+        loading.style.display = "none";
+        list.forEach(school => {
+            const card = document.createElement("div");
+            card.className = "school-card";
+            card.innerHTML = `
+                <h4>${school.name}</h4>
+                <p><strong>Country:</strong> ${school.country}</p>
+                <p><strong>State/Province:</strong> ${school.state || "N/A"}</p>
+                <p><strong>Domain:</strong> ${school.domain || "N/A"}</p>
+                <p><strong>Website:</strong> ${school.website || "N/A"}</p>
+                <button class="btn-add-fav" onclick="addToFav('${escapeStr(school.name)}','${escapeStr(school.country)} | ${escapeStr(school.state || "")} | ${escapeStr(school.domain || "")} | ${escapeStr(school.website || "")}')">
+                    Add to Favorites
+                </button>
+            `;
+            container.appendChild(card);
+        });
+    } catch(e){
+        loading.textContent = "Load failed";
+    }
+}
+
+// Safe string escape
+function escapeStr(str){
+    return str.replace(/'/g, "");
+}
+
+// Add to favorite
+async function addToFav(name, info){
+    try {
+        await addFavorite(name, info);
+        alert("Added to favorites!");
+    } catch(e){
+        document.getElementById("favErr").textContent = e;
+    }
+}
+
+// Load favorites
+async function loadFavorites(){
+    const container = document.getElementById("favList");
+    const err = document.getElementById("favErr");
+    container.innerHTML = "";
+    err.textContent = "";
+    try {
+        const favs = await getFavorites();
+        if(favs.length === 0){
+            container.innerHTML = "<p>No favorites yet.</p>";
+            return;
+        }
+        favs.forEach(fav => {
+            const card = document.createElement("div");
+            card.className = "school-card";
+            card.innerHTML = `
+                <h4>${fav.school_name}</h4>
+                <p>${fav.school_address}</p>
+                <button class="btn-remove-fav" onclick="removeFav(${fav.id})">Remove</button>
+            `;
+            container.appendChild(card);
+        });
+    } catch(e){
+        err.textContent = e;
+    }
+}
+
+// Remove favorite
+async function removeFav(id){
+    try {
+        await deleteFavorite(id);
+        alert("Removed");
+        loadFavorites();
+    } catch(e){
+        document.getElementById("favErr").textContent = e;
+    }
+}
+</script>
+</body>
+</html>
